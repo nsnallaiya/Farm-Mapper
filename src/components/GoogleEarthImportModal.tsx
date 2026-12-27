@@ -246,7 +246,6 @@ export const GoogleEarthImportModal: React.FC<GoogleEarthImportModalProps> = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"
               onChange={(e) => void handleFileChange(e)}
               className="hidden"
             />

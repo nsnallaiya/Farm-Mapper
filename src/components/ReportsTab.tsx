@@ -171,7 +171,6 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           <input
             ref={fileRef}
             type="file"
-            accept=".geojson,.json,application/geo+json,application/json"
             onChange={(e) => void handleImportGeoJson(e)}
             className="hidden"
           />

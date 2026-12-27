@@ -212,7 +212,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <input
             ref={restoreInputRef}
             type="file"
-            accept=".json,application/json"
             onChange={(e) => void handleRestoreFile(e)}
             className="hidden"
           />
