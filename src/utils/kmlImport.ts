@@ -102,8 +102,8 @@ function stripDuplicateClosingVertex(coords: LngLat[]): LngLat[] {
 /** Smartly infer irrigation asset type from Google Earth Placemark name or notes */
 export function inferAssetTypeFromName(name: string, description = ''): AssetType {
   const text = `${name} ${description}`.toLowerCase();
-  if (/\b(gv|gate\s*valve|valve\s*\d)\b/.test(text)) return 'gate_valve';
   if (/\b(sv|solenoid|auto\s*valve)\b/.test(text)) return 'solenoid_valve';
+  if (/\b(gv|gate\s*valve|valve\s*\d)\b/.test(text)) return 'gate_valve';
   if (/\b(bore|borewell|tubewell)\b/.test(text)) return 'borewell';
   if (/\b(open\s*well|well|kinaru)\b/.test(text)) return 'open_well';
   if (/\b(pump|motor|submersible|starter)\b/.test(text)) return 'pump';
