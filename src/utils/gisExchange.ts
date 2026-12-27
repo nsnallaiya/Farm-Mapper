@@ -208,8 +208,7 @@ export function exportFarmToKml(
 
   parts.push(`  </Document>`);
   parts.push(`</kml>`);
-  return parts.join('
-');
+  return parts.join('\n');
 }
 
 function isLngLat(val: unknown): val is LngLat {
