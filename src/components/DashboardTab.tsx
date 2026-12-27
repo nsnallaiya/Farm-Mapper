@@ -1,10 +1,10 @@
 import React from 'react';
 import {
   AlertTriangle,
-  Camera,
   Compass,
   Droplets,
   GitBranch,
+  Globe2,
   Map as MapIcon,
   PlusCircle,
   Sparkles,
@@ -12,6 +12,7 @@ import {
 import {
   AssetRecord,
   DronePhotoRecord,
+  FarmBlockRecord,
   FarmRecord,
   MapDrawMode,
   PipelineRecord,
@@ -23,24 +24,32 @@ import { formatLength, sqMetersToCents } from '../utils/geodesy';
 interface DashboardTabProps {
   t: Translations;
   farms: FarmRecord[];
+  allBlocks: FarmBlockRecord[];
   allAssets: AssetRecord[];
   allPipelines: PipelineRecord[];
   allPhotos: DronePhotoRecord[];
   onNavigate: (tab: TabKey, drawMode?: MapDrawMode) => void;
+  onOpenEarthImport: () => void;
   onLoadSample: () => Promise<void>;
 }
 
 export const DashboardTab: React.FC<DashboardTabProps> = ({
   t,
   farms,
+  allBlocks,
   allAssets,
   allPipelines,
   allPhotos,
   onNavigate,
+  onOpenEarthImport,
   onLoadSample,
 }) => {
-  const totalAcres = farms.reduce((sum, f) => sum + f.areaAcres, 0);
-  const totalSqMeters = farms.reduce((sum, f) => sum + f.areaSqMeters, 0);
+  const totalBlockAcres = allBlocks.reduce((sum, b) => sum + b.areaAcres, 0);
+  const totalBlockSqM = allBlocks.reduce((sum, b) => sum + b.areaSqMeters, 0);
+  const totalFarmAcres = farms.reduce((sum, f) => sum + f.areaAcres, 0);
+  const totalFarmSqM = farms.reduce((sum, f) => sum + f.areaSqMeters, 0);
+  const displayAcres = totalFarmAcres > 0 ? totalFarmAcres : totalBlockAcres;
+  const displaySqM = totalFarmSqM > 0 ? totalFarmSqM : totalBlockSqM;
   const totalPipeMeters = allPipelines.reduce((sum, p) => sum + p.lengthMeters, 0);
 
   return (
@@ -59,7 +68,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 {t.dashboard.estateOverview}
               </h2>
               <p className="text-xs text-slate-300">
-                WGS84 Local-First GIS • IndexedDB • iPhone Safari PWA
+                Google Earth KML/KMZ • Open-Source Satellite • iPhone GPS PWA
               </p>
             </div>
             {farms.length === 0 && (
@@ -77,31 +86,37 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </section>
 
       {/* KPI Metrics Grid */}
-      <section className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="bg-white rounded-xl p-3.5 border border-nsn-gold/30 shadow-sm">
-          <div className="text-xs text-slate-500 font-medium">{t.dashboard.registeredFarms}</div>
+      <section className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+        <div className="bg-white rounded-xl p-3 border border-nsn-gold/30 shadow-sm">
+          <div className="text-[11px] text-slate-500 font-medium">{t.dashboard.registeredFarms}</div>
           <div className="mt-1 text-2xl font-bold text-nsn-navy">{farms.length}</div>
         </div>
 
-        <div className="bg-white rounded-xl p-3.5 border border-nsn-gold/30 shadow-sm">
-          <div className="text-xs text-slate-500 font-medium">{t.dashboard.mappedAcreage}</div>
-          <div className="mt-1 text-2xl font-bold text-nsn-navy">{totalAcres.toFixed(2)}</div>
-          <div className="text-[11px] text-slate-500">{sqMetersToCents(totalSqMeters).toFixed(0)} cents</div>
+        <div className="bg-white rounded-xl p-3 border border-nsn-gold/30 shadow-sm">
+          <div className="text-[11px] text-slate-500 font-medium">{t.dashboard.farmBlocks}</div>
+          <div className="mt-1 text-2xl font-bold text-emerald-800">{allBlocks.length}</div>
+          <div className="text-[11px] text-slate-500">{totalBlockAcres.toFixed(2)} ac</div>
         </div>
 
-        <div className="bg-white rounded-xl p-3.5 border border-nsn-gold/30 shadow-sm">
-          <div className="text-xs text-slate-500 font-medium">{t.dashboard.infrastructureCount}</div>
+        <div className="bg-white rounded-xl p-3 border border-nsn-gold/30 shadow-sm">
+          <div className="text-[11px] text-slate-500 font-medium">{t.dashboard.mappedAcreage}</div>
+          <div className="mt-1 text-2xl font-bold text-nsn-navy">{displayAcres.toFixed(2)}</div>
+          <div className="text-[11px] text-slate-500">{sqMetersToCents(displaySqM).toFixed(0)} cents</div>
+        </div>
+
+        <div className="bg-white rounded-xl p-3 border border-nsn-gold/30 shadow-sm">
+          <div className="text-[11px] text-slate-500 font-medium">{t.dashboard.infrastructureCount}</div>
           <div className="mt-1 text-2xl font-bold text-nsn-navy">{allAssets.length}</div>
         </div>
 
-        <div className="bg-white rounded-xl p-3.5 border border-nsn-gold/30 shadow-sm">
-          <div className="text-xs text-slate-500 font-medium">{t.dashboard.pipelineLength}</div>
+        <div className="bg-white rounded-xl p-3 border border-nsn-gold/30 shadow-sm">
+          <div className="text-[11px] text-slate-500 font-medium">{t.dashboard.pipelineLength}</div>
           <div className="mt-1 text-2xl font-bold text-nsn-navy">{allPipelines.length}</div>
           <div className="text-[11px] text-slate-500">{formatLength(totalPipeMeters)}</div>
         </div>
 
-        <div className="bg-white rounded-xl p-3.5 border border-nsn-gold/30 shadow-sm col-span-2 sm:col-span-1">
-          <div className="text-xs text-slate-500 font-medium">{t.dashboard.dronePhotos}</div>
+        <div className="bg-white rounded-xl p-3 border border-nsn-gold/30 shadow-sm">
+          <div className="text-[11px] text-slate-500 font-medium">{t.dashboard.dronePhotos}</div>
           <div className="mt-1 text-2xl font-bold text-nsn-navy">{allPhotos.length}</div>
         </div>
       </section>
@@ -114,20 +129,20 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           <button
             type="button"
-            onClick={() => onNavigate('farms')}
-            className="flex items-center gap-2.5 p-3 rounded-xl bg-nsn-navy text-nsn-goldSoft font-semibold text-sm hover:bg-nsn-navyLight transition min-h-[52px]"
+            onClick={onOpenEarthImport}
+            className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-700 text-white font-semibold text-sm hover:bg-emerald-800 transition min-h-[52px] shadow-sm"
           >
-            <PlusCircle className="w-5 h-5 text-nsn-gold shrink-0" />
-            <span className="text-left leading-tight">{t.dashboard.newFarm}</span>
+            <Globe2 className="w-5 h-5 text-emerald-100 shrink-0" />
+            <span className="text-left leading-tight">{t.dashboard.importGoogleEarth}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigate('farms')}
-            className="flex items-center gap-2.5 p-3 rounded-xl bg-nsn-crimson text-white font-semibold text-sm hover:opacity-95 transition min-h-[52px]"
+            onClick={() => onNavigate('map', 'place_asset')}
+            className="flex items-center gap-2.5 p-3 rounded-xl bg-nsn-navy text-nsn-goldSoft font-semibold text-sm hover:bg-nsn-navyLight transition min-h-[52px]"
           >
-            <Compass className="w-5 h-5 text-nsn-goldSoft shrink-0" />
-            <span className="text-left leading-tight">{t.dashboard.startGpsWalk}</span>
+            <Droplets className="w-5 h-5 text-nsn-gold shrink-0" />
+            <span className="text-left leading-tight">{t.dashboard.addAsset}</span>
           </button>
 
           <button
@@ -141,11 +156,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('assets')}
-            className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-nsn-navy font-semibold text-sm hover:bg-slate-100 transition min-h-[52px]"
+            onClick={() => onNavigate('farms')}
+            className="flex items-center gap-2.5 p-3 rounded-xl bg-nsn-crimson text-white font-semibold text-sm hover:opacity-95 transition min-h-[52px]"
           >
-            <Droplets className="w-5 h-5 text-sky-700 shrink-0" />
-            <span className="text-left leading-tight">{t.dashboard.addAsset}</span>
+            <Compass className="w-5 h-5 text-nsn-goldSoft shrink-0" />
+            <span className="text-left leading-tight">{t.dashboard.startGpsWalk}</span>
           </button>
 
           <button
@@ -153,22 +168,22 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             onClick={() => onNavigate('map', 'draw_pipeline')}
             className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-nsn-navy font-semibold text-sm hover:bg-slate-100 transition min-h-[52px]"
           >
-            <GitBranch className="w-5 h-5 text-emerald-700 shrink-0" />
+            <GitBranch className="w-5 h-5 text-sky-700 shrink-0" />
             <span className="text-left leading-tight">{t.dashboard.drawPipeline}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigate('photos')}
+            onClick={() => onNavigate('farms')}
             className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-nsn-navy font-semibold text-sm hover:bg-slate-100 transition min-h-[52px]"
           >
-            <Camera className="w-5 h-5 text-purple-700 shrink-0" />
-            <span className="text-left leading-tight">{t.tabs.photos}</span>
+            <PlusCircle className="w-5 h-5 text-nsn-navy shrink-0" />
+            <span className="text-left leading-tight">{t.dashboard.newFarm}</span>
           </button>
         </div>
       </section>
 
-      {/* Field Advisory Banner */}
+      {/* Hybrid Workflow Advisory */}
       <section className="rounded-xl bg-amber-50 border border-amber-300/80 p-3.5 flex items-start gap-3">
         <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
         <div>

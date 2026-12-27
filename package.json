@@ -1,8 +1,8 @@
 {
   "name": "nsn-farm-mapper",
   "private": true,
-  "version": "1.0.0",
-  "description": "NSN Farm Mapper — Local-first iPhone PWA for farm boundaries, irrigation infrastructure, pipelines, drone photos and GIS exchange",
+  "version": "1.1.0",
+  "description": "NSN Farm Mapper — Local-first iPhone PWA for Google Earth KML/KMZ farm blocks, GPS surveying, irrigation assets, pipelines, drone photos, and open-source satellite GIS",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,6 +14,7 @@
   "dependencies": {
     "dexie": "^4.0.10",
     "dexie-react-hooks": "^1.1.7",
+    "jszip": "^3.10.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",

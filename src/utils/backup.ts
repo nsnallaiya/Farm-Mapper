@@ -3,12 +3,14 @@ import {
   AssetRecord,
   BackupPayloadV1,
   DronePhotoRecord,
+  FarmBlockRecord,
   FarmRecord,
   PipelineRecord,
 } from '../types/models';
 
 export function createBackupPayload(
   farms: FarmRecord[],
+  blocks: FarmBlockRecord[],
   assets: AssetRecord[],
   pipelines: PipelineRecord[],
   photos: DronePhotoRecord[],
@@ -16,11 +18,12 @@ export function createBackupPayload(
 ): BackupPayloadV1 {
   return {
     app: 'nsn-farm-mapper',
-    schemaVersion: '1.0',
+    schemaVersion: '1.1',
     exportedAt: new Date().toISOString(),
     crs: 'EPSG:4326',
     data: {
       farms,
+      blocks,
       assets,
       pipelines,
       photos,
@@ -61,13 +64,16 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
 
   const obj = parsed as Record<string, unknown>;
   if (obj.app !== 'nsn-farm-mapper') {
-    return { valid: false, error: 'Unrecognized backup app identifier. Expected "nsn-farm-mapper".' };
-  }
-
-  if (obj.schemaVersion !== '1.0') {
     return {
       valid: false,
-      error: `Unsupported backup schema version "${String(obj.schemaVersion ?? 'missing')}". Expected "1.0".`,
+      error: 'Unrecognized backup app identifier. Expected "nsn-farm-mapper".',
+    };
+  }
+
+  if (obj.schemaVersion !== '1.0' && obj.schemaVersion !== '1.1') {
+    return {
+      valid: false,
+      error: `Unsupported backup schema version "${String(obj.schemaVersion ?? 'missing')}". Expected "1.0" or "1.1".`,
     };
   }
 
@@ -76,14 +82,20 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     return { valid: false, error: 'Backup payload is missing the "data" section.' };
   }
 
-  const collections = ['farms', 'assets', 'pipelines', 'photos'] as const;
-  for (const key of collections) {
+  const requiredCollections = ['farms', 'assets', 'pipelines', 'photos'] as const;
+  for (const key of requiredCollections) {
     const arr = data[key];
     if (!Array.isArray(arr)) {
       return { valid: false, error: `Backup field "data.${key}" must be an array.` };
     }
     if (!arr.every(hasValidBaseRecord)) {
       return { valid: false, error: `Backup field "data.${key}" contains malformed records.` };
+    }
+  }
+
+  if (data.blocks !== undefined) {
+    if (!Array.isArray(data.blocks) || !data.blocks.every(hasValidBaseRecord)) {
+      return { valid: false, error: 'Backup field "data.blocks" contains malformed records.' };
     }
   }
 

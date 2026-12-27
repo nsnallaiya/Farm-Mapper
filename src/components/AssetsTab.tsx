@@ -5,16 +5,18 @@ import {
   ASSET_TYPES,
   AssetRecord,
   AssetType,
+  FarmBlockRecord,
   FarmRecord,
   GpsFix,
 } from '../types/models';
 import { Translations } from '../i18n/translations';
 import { db } from '../db/database';
-import { createUuid, formatCoord } from '../utils/geodesy';
+import { createUuid, findContainingBlock, formatCoord } from '../utils/geodesy';
 
 interface AssetsTabProps {
   t: Translations;
   activeFarm: FarmRecord | null;
+  blocks: FarmBlockRecord[];
   assets: AssetRecord[];
   gpsFix: GpsFix | null;
   onStartLiveGps: () => void;
@@ -23,6 +25,7 @@ interface AssetsTabProps {
 export const AssetsTab: React.FC<AssetsTabProps> = ({
   t,
   activeFarm,
+  blocks,
   assets,
   gpsFix,
   onStartLiveGps,
@@ -32,6 +35,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
   const [latStr, setLatStr] = useState('');
   const [lngStr, setLngStr] = useState('');
   const [zoneGroup, setZoneGroup] = useState('');
+  const [matchedBlockId, setMatchedBlockId] = useState<string | undefined>(undefined);
   const [notes, setNotes] = useState('');
   const [filterType, setFilterType] = useState<AssetType | 'all'>('all');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -44,7 +48,17 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
     }
     setLatStr(gpsFix.latitude.toFixed(6));
     setLngStr(gpsFix.longitude.toFixed(6));
-    setFeedback(`Captured GPS fix (±${Math.round(gpsFix.accuracyMeters)} m accuracy).`);
+    const hit = findContainingBlock(gpsFix.latitude, gpsFix.longitude, blocks);
+    if (hit) {
+      setMatchedBlockId(hit.id);
+      setZoneGroup(hit.name);
+      setFeedback(
+        `Captured GPS (±${Math.round(gpsFix.accuracyMeters)} m) — ${t.assets.insideBlock}: ${hit.name}.`
+      );
+    } else {
+      setMatchedBlockId(undefined);
+      setFeedback(`Captured GPS fix (±${Math.round(gpsFix.accuracyMeters)} m accuracy).`);
+    }
   };
 
   const handleAddAsset = async (e: React.FormEvent) => {
@@ -59,16 +73,18 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
       setFeedback('Enter valid WGS84 latitude and longitude coordinates.');
       return;
     }
+    const hit = findContainingBlock(lat, lng, blocks);
     const now = new Date().toISOString();
     const record: AssetRecord = {
       id: createUuid(),
       farmId: activeFarm.id,
+      blockId: matchedBlockId ?? hit?.id,
       name: name.trim(),
       assetType,
       latitude: lat,
       longitude: lng,
       accuracyMeters: gpsFix ? Math.round(gpsFix.accuracyMeters) : undefined,
-      zoneGroup: zoneGroup.trim() || undefined,
+      zoneGroup: zoneGroup.trim() || hit?.name || undefined,
       notes: notes.trim(),
       photoIds: [],
       createdAt: now,
@@ -79,8 +95,13 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({
     await db.assets.put(record);
     setName('');
     setZoneGroup('');
+    setMatchedBlockId(undefined);
     setNotes('');
-    setFeedback(`Saved "${record.name}" at ${formatCoord(lat)}, ${formatCoord(lng)}.`);
+    setFeedback(
+      `Saved "${record.name}" at ${formatCoord(lat)}, ${formatCoord(lng)}${
+        record.zoneGroup ? ` (${record.zoneGroup})` : ''
+      }.`
+    );
   };
 
   const filtered =

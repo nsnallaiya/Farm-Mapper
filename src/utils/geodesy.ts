@@ -1,4 +1,4 @@
-import { LngLat } from '../types/models';
+import { FarmBlockRecord, LngLat } from '../types/models';
 
 const EARTH_RADIUS_M = 6371008.8;
 const SQ_METERS_PER_ACRE = 4046.8564224;
@@ -68,6 +68,35 @@ export function polygonAreaSqMeters(ring: LngLat[]): number {
   return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2);
 }
 
+/** Ray-casting point-in-polygon check for WGS84 [lng, lat] coordinates */
+export function isPointInPolygon(point: LngLat, ring: LngLat[]): boolean {
+  if (ring.length < 3) return false;
+  const [x, y] = point;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    const intersects =
+      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi || Number.EPSILON) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+/** Find which uploaded/drawn Farm Block contains a given lat/lng coordinate */
+export function findContainingBlock(
+  lat: number,
+  lng: number,
+  blocks: FarmBlockRecord[]
+): FarmBlockRecord | null {
+  for (const block of blocks) {
+    if (isPointInPolygon([lng, lat], block.coordinates)) {
+      return block;
+    }
+  }
+  return null;
+}
+
 export function sqMetersToAcres(sqMeters: number): number {
   return sqMeters / SQ_METERS_PER_ACRE;
 }
@@ -92,9 +121,25 @@ export function computeCentroid(coords: LngLat[]): LngLat | null {
   return [sumLng / coords.length, sumLat / coords.length];
 }
 
+export function computeBounds(
+  coords: LngLat[]
+): { minLat: number; maxLat: number; minLng: number; maxLng: number } | null {
+  if (coords.length === 0) return null;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const [lng, lat] of coords) {
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
+  return { minLat, maxLat, minLng, maxLng };
+}
+
 /**
  * Dynamically compute UTM Zone metadata from WGS84 coordinate without hardcoding a single region.
- * Example: Erode / Coimbatore (11.27N, 77.79E) -> "UTM Zone 43N (EPSG:32643)"
  */
 export function getUtmZoneLabel(lat: number, lng: number): string {
   const zone = Math.floor((lng + 180) / 6) + 1;

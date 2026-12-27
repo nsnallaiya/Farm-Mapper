@@ -2,14 +2,22 @@ import {
   ASSET_TYPES,
   AssetRecord,
   AssetType,
+  BLOCK_COLORS,
   DronePhotoRecord,
+  FarmBlockRecord,
   FarmRecord,
   LngLat,
   PIPE_MATERIALS,
   PipeMaterial,
   PipelineRecord,
 } from '../types/models';
-import { closeRing, createUuid, polygonAreaSqMeters, polylineLengthMeters, sqMetersToAcres } from './geodesy';
+import {
+  closeRing,
+  createUuid,
+  polygonAreaSqMeters,
+  polylineLengthMeters,
+  sqMetersToAcres,
+} from './geodesy';
 
 interface GeoJsonFeature {
   type: 'Feature';
@@ -32,7 +40,8 @@ export function exportFarmToGeoJson(
   farm: FarmRecord,
   assets: AssetRecord[],
   pipelines: PipelineRecord[],
-  photos: DronePhotoRecord[]
+  photos: DronePhotoRecord[],
+  blocks: FarmBlockRecord[] = []
 ): GeoJsonFeatureCollection {
   const features: GeoJsonFeature[] = [];
 
@@ -52,6 +61,28 @@ export function exportFarmToGeoJson(
         notes: farm.notes,
         crs: farm.crs,
         updatedAt: farm.updatedAt,
+      },
+    });
+  }
+
+  for (const block of blocks) {
+    if (block.coordinates.length < 3) continue;
+    features.push({
+      type: 'Feature',
+      id: block.id,
+      geometry: {
+        type: 'Polygon',
+        coordinates: [closeRing(block.coordinates)],
+      },
+      properties: {
+        featureCategory: 'farm_block',
+        name: block.name,
+        color: block.color,
+        source: block.source,
+        areaAcres: Number(block.areaAcres.toFixed(4)),
+        areaSqMeters: Math.round(block.areaSqMeters),
+        notes: block.notes,
+        updatedAt: block.updatedAt,
       },
     });
   }
@@ -142,26 +173,65 @@ export function exportFarmToKml(
   farm: FarmRecord,
   assets: AssetRecord[],
   pipelines: PipelineRecord[],
-  photos: DronePhotoRecord[]
+  photos: DronePhotoRecord[],
+  blocks: FarmBlockRecord[] = []
 ): string {
   const parts: string[] = [];
   parts.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   parts.push(`<kml xmlns="http://www.opengis.net/kml/2.2">`);
   parts.push(`  <Document>`);
   parts.push(`    <name>${escapeXml(farm.name)} — NSN Farm Mapper</name>`);
-  parts.push(`    <description>${escapeXml(farm.notes || 'Exported from NSN Farm Mapper (WGS84)')}</description>`);
-  parts.push(`    <Style id="farmBoundaryStyle"><LineStyle><color>ff37afd4</color><width>3</width></LineStyle><PolyStyle><color>4437afd4</color></PolyStyle></Style>`);
-  parts.push(`    <Style id="pipelineStyle"><LineStyle><color>ffe67e22</color><width>3</width></LineStyle></Style>`);
+  parts.push(
+    `    <description>${escapeXml(farm.notes || 'Exported from NSN Farm Mapper (WGS84)')}</description>`
+  );
+  parts.push(
+    `    <Style id="farmBoundaryStyle"><LineStyle><color>ff37afd4</color><width>3</width></LineStyle><PolyStyle><color>3337afd4</color></PolyStyle></Style>`
+  );
+  parts.push(
+    `    <Style id="farmBlockStyle"><LineStyle><color>ff81b910</color><width>2.5</width></LineStyle><PolyStyle><color>4481b910</color></PolyStyle></Style>`
+  );
+  parts.push(
+    `    <Style id="pipelineStyle"><LineStyle><color>fff8bd38</color><width>3</width></LineStyle></Style>`
+  );
 
   if (farm.boundary.length >= 3) {
     const coordStr = closeRing(farm.boundary)
       .map(([lng, lat]) => `${lng},${lat},0`)
       .join(' ');
     parts.push(`    <Placemark>`);
-    parts.push(`      <name>${escapeXml(farm.name)} Boundary (${farm.areaAcres.toFixed(2)} ac)</name>`);
+    parts.push(
+      `      <name>${escapeXml(farm.name)} Outer Boundary (${farm.areaAcres.toFixed(2)} ac)</name>`
+    );
     parts.push(`      <styleUrl>#farmBoundaryStyle</styleUrl>`);
-    parts.push(`      <Polygon><outerBoundaryIs><LinearRing><coordinates>${coordStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>`);
+    parts.push(
+      `      <Polygon><outerBoundaryIs><LinearRing><coordinates>${coordStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>`
+    );
     parts.push(`    </Placemark>`);
+  }
+
+  if (blocks.length > 0) {
+    parts.push(`    <Folder><name>Farm Blocks</name>`);
+    for (const blk of blocks) {
+      if (blk.coordinates.length < 3) continue;
+      const coordStr = closeRing(blk.coordinates)
+        .map(([lng, lat]) => `${lng},${lat},0`)
+        .join(' ');
+      parts.push(`      <Placemark>`);
+      parts.push(`        <name>${escapeXml(blk.name)}</name>`);
+      parts.push(
+        `        <description>${escapeXml(
+          `Area: ${blk.areaAcres.toFixed(2)} ac (${(blk.areaAcres * 100).toFixed(0)} cents)${
+            blk.notes ? ` | ${blk.notes}` : ''
+          }`
+        )}</description>`
+      );
+      parts.push(`        <styleUrl>#farmBlockStyle</styleUrl>`);
+      parts.push(
+        `        <Polygon><outerBoundaryIs><LinearRing><coordinates>${coordStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>`
+      );
+      parts.push(`      </Placemark>`);
+    }
+    parts.push(`    </Folder>`);
   }
 
   if (assets.length > 0) {
@@ -169,7 +239,13 @@ export function exportFarmToKml(
     for (const a of assets) {
       parts.push(`      <Placemark>`);
       parts.push(`        <name>${escapeXml(a.name)}</name>`);
-      parts.push(`        <description>${escapeXml(`Type: ${a.assetType}${a.zoneGroup ? ` | Zone: ${a.zoneGroup}` : ''}${a.notes ? ` | ${a.notes}` : ''}`)}</description>`);
+      parts.push(
+        `        <description>${escapeXml(
+          `Type: ${a.assetType}${a.zoneGroup ? ` | Zone: ${a.zoneGroup}` : ''}${
+            a.notes ? ` | ${a.notes}` : ''
+          }`
+        )}</description>`
+      );
       parts.push(`        <Point><coordinates>${a.longitude},${a.latitude},0</coordinates></Point>`);
       parts.push(`      </Placemark>`);
     }
@@ -183,9 +259,15 @@ export function exportFarmToKml(
       const coordStr = p.coordinates.map(([lng, lat]) => `${lng},${lat},0`).join(' ');
       parts.push(`      <Placemark>`);
       parts.push(`        <name>${escapeXml(p.name)} (${p.material} ${p.diameterMm}mm)</name>`);
-      parts.push(`        <description>${escapeXml(`Length: ${Math.round(p.lengthMeters)} m${p.notes ? ` | ${p.notes}` : ''}`)}</description>`);
+      parts.push(
+        `        <description>${escapeXml(
+          `Length: ${Math.round(p.lengthMeters)} m${p.notes ? ` | ${p.notes}` : ''}`
+        )}</description>`
+      );
       parts.push(`        <styleUrl>#pipelineStyle</styleUrl>`);
-      parts.push(`        <LineString><tessellate>1</tessellate><coordinates>${coordStr}</coordinates></LineString>`);
+      parts.push(
+        `        <LineString><tessellate>1</tessellate><coordinates>${coordStr}</coordinates></LineString>`
+      );
       parts.push(`      </Placemark>`);
     }
     parts.push(`    </Folder>`);
@@ -199,8 +281,14 @@ export function exportFarmToKml(
     for (const ph of geotaggedPhotos) {
       parts.push(`      <Placemark>`);
       parts.push(`        <name>${escapeXml(ph.filename)}</name>`);
-      parts.push(`        <description>${escapeXml(`Captured: ${ph.capturedAt} | Source: ${ph.gpsSource}`)}</description>`);
-      parts.push(`        <Point><coordinates>${ph.longitude},${ph.latitude},${ph.altitudeMeters ?? 0}</coordinates></Point>`);
+      parts.push(
+        `        <description>${escapeXml(
+          `Captured: ${ph.capturedAt} | Source: ${ph.gpsSource}`
+        )}</description>`
+      );
+      parts.push(
+        `        <Point><coordinates>${ph.longitude},${ph.latitude},${ph.altitudeMeters ?? 0}</coordinates></Point>`
+      );
       parts.push(`      </Placemark>`);
     }
     parts.push(`    </Folder>`);
@@ -227,6 +315,7 @@ function isLngLat(val: unknown): val is LngLat {
 export interface GeoJsonImportResult {
   assets: AssetRecord[];
   pipelines: PipelineRecord[];
+  blocks: FarmBlockRecord[];
   boundary?: { coordinates: LngLat[]; areaSqMeters: number; areaAcres: number };
   skippedCount: number;
 }
@@ -256,6 +345,7 @@ export function parseGeoJsonImport(rawText: string, farmId: string): GeoJsonImpo
   const now = new Date().toISOString();
   const assets: AssetRecord[] = [];
   const pipelines: PipelineRecord[] = [];
+  const blocks: FarmBlockRecord[] = [];
   let boundary: GeoJsonImportResult['boundary'];
   let skippedCount = 0;
 
@@ -307,6 +397,7 @@ export function parseGeoJsonImport(rawText: string, farmId: string): GeoJsonImpo
           diameterMm: Number.isFinite(diameter) && diameter > 0 ? diameter : 63,
           coordinates: coords,
           lengthMeters: polylineLengthMeters(coords),
+          source: 'geojson',
           notes: String(props.notes ?? 'Imported from GeoJSON'),
           createdAt: now,
           updatedAt: now,
@@ -316,15 +407,39 @@ export function parseGeoJsonImport(rawText: string, farmId: string): GeoJsonImpo
       } else {
         skippedCount += 1;
       }
-    } else if (geom.type === 'Polygon' && Array.isArray(geom.coordinates) && Array.isArray(geom.coordinates[0])) {
-      const ring = (geom.coordinates[0] as unknown[]).filter(isLngLat).map((c): LngLat => [c[0], c[1]]);
+    } else if (
+      geom.type === 'Polygon' &&
+      Array.isArray(geom.coordinates) &&
+      Array.isArray(geom.coordinates[0])
+    ) {
+      const ring = (geom.coordinates[0] as unknown[])
+        .filter(isLngLat)
+        .map((c): LngLat => [c[0], c[1]]);
       if (ring.length >= 3) {
         const areaSqMeters = polygonAreaSqMeters(ring);
-        boundary = {
-          coordinates: ring,
-          areaSqMeters,
-          areaAcres: sqMetersToAcres(areaSqMeters),
-        };
+        const areaAcres = sqMetersToAcres(areaSqMeters);
+        if (props.featureCategory === 'farm_block') {
+          blocks.push({
+            id: createUuid(),
+            farmId,
+            name: String(props.name ?? `Imported Block ${blocks.length + 1}`),
+            color:
+              typeof props.color === 'string'
+                ? props.color
+                : BLOCK_COLORS[blocks.length % BLOCK_COLORS.length],
+            coordinates: ring,
+            areaSqMeters,
+            areaAcres,
+            source: 'geojson',
+            notes: String(props.notes ?? 'Imported from GeoJSON'),
+            createdAt: now,
+            updatedAt: now,
+            revision: 1,
+            syncStatus: 'local-only',
+          });
+        } else {
+          boundary = { coordinates: ring, areaSqMeters, areaAcres };
+        }
       } else {
         skippedCount += 1;
       }
@@ -333,5 +448,5 @@ export function parseGeoJsonImport(rawText: string, farmId: string): GeoJsonImpo
     }
   }
 
-  return { assets, pipelines, boundary, skippedCount };
+  return { assets, pipelines, blocks, boundary, skippedCount };
 }

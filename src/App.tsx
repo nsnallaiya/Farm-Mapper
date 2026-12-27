@@ -6,6 +6,7 @@ import {
   Language,
   MapDrawMode,
   TabKey,
+  normalizeBasemap,
 } from './types/models';
 import { TRANSLATIONS } from './i18n/translations';
 import { DEFAULT_SETTINGS, db, ensureSettings, updateSettings } from './db/database';
@@ -21,10 +22,15 @@ import { PipelinesTab } from './components/PipelinesTab';
 import { PhotosTab } from './components/PhotosTab';
 import { ReportsTab } from './components/ReportsTab';
 import { SettingsTab } from './components/SettingsTab';
+import { GoogleEarthImportModal } from './components/GoogleEarthImportModal';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [drawMode, setDrawMode] = useState<MapDrawMode>('view');
+  const [earthModalOpen, setEarthModalOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [mapFocusTrigger, setMapFocusTrigger] = useState(0);
+
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -33,8 +39,15 @@ export const App: React.FC = () => {
 
   const gpsAdapterRef = useRef<BrowserGpsAdapter>(new BrowserGpsAdapter());
 
-  const settings = useLiveQuery(() => db.settings.get('default'), [], DEFAULT_SETTINGS) ?? DEFAULT_SETTINGS;
+  const rawSettings =
+    useLiveQuery(() => db.settings.get('default'), [], DEFAULT_SETTINGS) ?? DEFAULT_SETTINGS;
+  const settings = {
+    ...rawSettings,
+    basemap: normalizeBasemap(rawSettings.basemap),
+  };
+
   const farms = useLiveQuery(() => db.farms.orderBy('updatedAt').reverse().toArray(), [], []) ?? [];
+  const allBlocks = useLiveQuery(() => db.blocks.toArray(), [], []) ?? [];
   const allAssets = useLiveQuery(() => db.assets.toArray(), [], []) ?? [];
   const allPipelines = useLiveQuery(() => db.pipelines.toArray(), [], []) ?? [];
   const allPhotos = useLiveQuery(() => db.photos.toArray(), [], []) ?? [];
@@ -55,18 +68,14 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const activeFarm =
-    farms.find((f) => f.id === settings.activeFarmId) ?? farms[0] ?? null;
+  const activeFarm = farms.find((f) => f.id === settings.activeFarmId) ?? farms[0] ?? null;
 
-  const activeAssets = activeFarm
-    ? allAssets.filter((a) => a.farmId === activeFarm.id)
-    : [];
+  const activeBlocks = activeFarm ? allBlocks.filter((b) => b.farmId === activeFarm.id) : [];
+  const activeAssets = activeFarm ? allAssets.filter((a) => a.farmId === activeFarm.id) : [];
   const activePipelines = activeFarm
     ? allPipelines.filter((p) => p.farmId === activeFarm.id)
     : [];
-  const activePhotos = activeFarm
-    ? allPhotos.filter((ph) => ph.farmId === activeFarm.id)
-    : [];
+  const activePhotos = activeFarm ? allPhotos.filter((ph) => ph.farmId === activeFarm.id) : [];
 
   const t = TRANSLATIONS[settings.language];
 
@@ -100,6 +109,19 @@ export const App: React.FC = () => {
 
   const handleLoadSample = useCallback(async () => {
     await seedSampleEstate();
+    setMapFocusTrigger((n) => n + 1);
+  }, []);
+
+  const handleOpenEarthImport = useCallback(() => {
+    setEarthModalOpen(true);
+  }, []);
+
+  const handleEarthImportComplete = useCallback((summary: string) => {
+    setToastMsg(summary);
+    setActiveTab('map');
+    setDrawMode('view');
+    setMapFocusTrigger((n) => n + 1);
+    window.setTimeout(() => setToastMsg(null), 6000);
   }, []);
 
   return (
@@ -107,9 +129,7 @@ export const App: React.FC = () => {
       <Header
         t={t}
         language={settings.language}
-        onToggleLanguage={() =>
-          handleChangeLanguage(settings.language === 'en' ? 'ta' : 'en')
-        }
+        onToggleLanguage={() => handleChangeLanguage(settings.language === 'en' ? 'ta' : 'en')}
         isOnline={isOnline}
         gpsFix={gpsFix}
         gpsError={gpsError}
@@ -118,15 +138,32 @@ export const App: React.FC = () => {
         onSelectFarm={handleSelectFarm}
       />
 
+      {toastMsg && (
+        <div className="no-print max-w-5xl w-full mx-auto px-3 pt-2">
+          <div className="rounded-xl bg-emerald-800 text-white px-4 py-2.5 text-xs font-semibold shadow flex items-center justify-between gap-2">
+            <span>{toastMsg}</span>
+            <button
+              type="button"
+              onClick={() => setToastMsg(null)}
+              className="text-emerald-200 hover:text-white text-xs font-bold"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 w-full max-w-5xl mx-auto px-3 pt-3 pb-24">
         {activeTab === 'dashboard' && (
           <DashboardTab
             t={t}
             farms={farms}
+            allBlocks={allBlocks}
             allAssets={allAssets}
             allPipelines={allPipelines}
             allPhotos={allPhotos}
             onNavigate={handleNavigate}
+            onOpenEarthImport={handleOpenEarthImport}
             onLoadSample={handleLoadSample}
           />
         )}
@@ -135,6 +172,7 @@ export const App: React.FC = () => {
           <MapTab
             t={t}
             activeFarm={activeFarm}
+            blocks={activeBlocks}
             assets={activeAssets}
             pipelines={activePipelines}
             photos={activePhotos}
@@ -144,6 +182,8 @@ export const App: React.FC = () => {
             onStartLiveGps={handleStartLiveGps}
             drawMode={drawMode}
             onChangeDrawMode={setDrawMode}
+            onOpenEarthImport={handleOpenEarthImport}
+            focusTrigger={mapFocusTrigger}
           />
         )}
 
@@ -152,9 +192,11 @@ export const App: React.FC = () => {
             t={t}
             farms={farms}
             activeFarm={activeFarm}
+            blocks={activeBlocks}
             gpsFix={gpsFix}
             onSelectFarm={handleSelectFarm}
             onStartLiveGps={handleStartLiveGps}
+            onOpenEarthImport={handleOpenEarthImport}
           />
         )}
 
@@ -162,6 +204,7 @@ export const App: React.FC = () => {
           <AssetsTab
             t={t}
             activeFarm={activeFarm}
+            blocks={activeBlocks}
             assets={activeAssets}
             gpsFix={gpsFix}
             onStartLiveGps={handleStartLiveGps}
@@ -173,6 +216,7 @@ export const App: React.FC = () => {
             t={t}
             pipelines={activePipelines}
             onDrawPipelineOnMap={() => handleNavigate('map', 'draw_pipeline')}
+            onOpenEarthImport={handleOpenEarthImport}
           />
         )}
 
@@ -190,9 +234,11 @@ export const App: React.FC = () => {
           <ReportsTab
             t={t}
             activeFarm={activeFarm}
+            blocks={activeBlocks}
             assets={activeAssets}
             pipelines={activePipelines}
             photos={activePhotos}
+            onOpenEarthImport={handleOpenEarthImport}
           />
         )}
 
@@ -208,6 +254,15 @@ export const App: React.FC = () => {
       </main>
 
       <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} t={t} />
+
+      <GoogleEarthImportModal
+        open={earthModalOpen}
+        onClose={() => setEarthModalOpen(false)}
+        t={t}
+        activeFarm={activeFarm}
+        existingBlocksCount={activeBlocks.length}
+        onImportComplete={handleEarthImportComplete}
+      />
     </div>
   );
 };

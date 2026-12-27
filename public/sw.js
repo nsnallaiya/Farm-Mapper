@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nsn-farm-mapper-v1';
+const CACHE_NAME = 'nsn-farm-mapper-v2';
 const APP_SHELL = [
   './',
   './index.html',

@@ -1,27 +1,16 @@
-# NSN Farm Mapper (v1.0)
+# NSN Farm Mapper (v1.1)
 
-Dedicated local-first **iPhone Safari PWA** and desktop web application for farm boundary surveying, irrigation infrastructure mapping, pipeline routing, drone photograph cataloguing, and open GIS exchange (GeoJSON & KML).
+Dedicated local-first **iPhone Safari PWA** and desktop web application for hybrid **Google Earth (KML/KMZ) + iPhone GPS** farm block surveying, irrigation infrastructure mapping, pipeline routing, drone photograph cataloguing, and open-source satellite inspection.
 
-## Key Features
-- **NSN Estate Branding & Coat of Arms**: Integrated heraldic crest (`nsn-crest-banner.png`, `nsn-crest.png`, and iOS `apple-touch-icon.png`), Royal Navy & Antique Gold heritage palette, sunlight-readable field cards.
-- **Local-First IndexedDB (Dexie)**: Full offline persistence on-device with UUIDs, revision counters, timestamps, and sync-ready metadata (`EPSG:4326` WGS84 + dynamic UTM zone calculation).
-- **Foreground GPS Boundary Walk**: Live accuracy badge, Screen Wake Lock, pause/resume, distance-filtered auto-capture, manual vertex drop, desktop walk simulator, and vertex editor.
-- **Interactive Leaflet Map**: Esri World Imagery (Satellite) & OpenStreetMap (Street) layers, custom color-coded irrigation markers, tap-to-draw pipelines, tap-to-draw boundaries, and tap-to-place assets.
-- **Drone Photographs + EXIF GPS Extraction**: Automatic pure-TypeScript JPEG EXIF GPS/Date parser with image compression for safe iOS storage; photos without GPS stay cleanly in the library without creating false map pins.
-- **GIS Exchange & Backup**: RFC 7946 GeoJSON export/import, Google Earth/QGIS KML export, and schema-validated versioned JSON backup/restore.
-- **Bilingual UI**: Full English and Tamil (`தமிழ்`) interface toggle.
+## What's New in v1.1
+- **Google Earth KML & KMZ Upload**: Mark farm block polygons, pipeline paths, and point pins in Google Earth Desktop, Web, or iOS and upload the `.kml` or `.kmz` file directly into NSN Farm Mapper.
+- **Automatic Acreage, Cents & Pipe Metadata**: Computes geodesic area (Acres, Cents, Hectares) for every uploaded block and geodesic length (m / ft) for every pipeline, auto-detecting pipe material/diameter (e.g., `"Mainline 90mm PVC"`) and asset type (e.g., `"GV-1"` → Gate Valve).
+- **Point-in-Polygon Block Detection**: Once Google Earth blocks are loaded, marking a Gate Valve, Solenoid, Pump, or Open Well by map tap or live iPhone GPS automatically detects and tags which Farm Block it sits inside.
+- **Open-Source Satellite Imagery Layers & Portals**:
+  - In-map layers: **Esri High-Res Satellite**, **Satellite + Labels Hybrid**, **EOX Sentinel-2 Cloudless 2025 (Open Source 10 m)**, **OpenTopoMap SRTM Contours (Open Source)**, and **OpenStreetMap Street**.
+  - 1-tap coordinate deep-links to **ESA Copernicus Browser (live 5-day Sentinel-2 + NDVI/NDWI)**, **NASA Worldview**, **Google Earth Web**, and **ISRO Bhuvan 2D**.
 
 ## Deploy to GitHub Pages
-1. Create a new GitHub repository (e.g., `nsn-farm-mapper`).
-2. Extract `nsn-farm-mapper-v1.zip` and upload **the contents inside `nsn-farm-mapper/`** to the root of your repository so `package.json`, `index.html`, `src/`, `public/`, and `.github/` sit at the repo root.
-3. In GitHub: go to **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
-4. Push to `main` (or trigger the workflow in the **Actions** tab). GitHub Actions will run `npm run typecheck`, `npm test`, `npm run build`, and publish automatically to `https://<username>.github.io/<repo>/`.
-5. Open the HTTPS URL in **iPhone Safari → Share → Add to Home Screen** to install with the NSN Coat of Arms icon.
-
-## Local Development
-```bash
-npm install
-npm run typecheck
-npm test
-npm run dev
-```
+1. Extract `nsn-farm-mapper-v3.zip` and upload the contents inside `nsn-farm-mapper/` to your GitHub repository root.
+2. In GitHub: **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+3. Push to `main`. GitHub Actions runs `npm run typecheck`, `npm test`, `npm run build`, and deploys automatically.

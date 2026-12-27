@@ -3,7 +3,13 @@ export type LngLat = [number, number];
 
 export type SyncStatus = 'local-only' | 'pending' | 'synced';
 export type Language = 'en' | 'ta';
-export type BasemapType = 'satellite' | 'street';
+
+export type BasemapType =
+  | 'esri_satellite'
+  | 'esri_hybrid'
+  | 'sentinel2'
+  | 'opentopo'
+  | 'osm_street';
 
 export type TabKey =
   | 'dashboard'
@@ -28,7 +34,9 @@ export type AssetType =
 
 export type PipeMaterial = 'PVC' | 'HDPE' | 'UPVC' | 'GI' | 'Drip Lateral' | 'Other';
 
-export type MapDrawMode = 'view' | 'draw_boundary' | 'draw_pipeline' | 'place_asset';
+export type GeometrySource = 'google_earth_kml' | 'gps_walk' | 'map_draw' | 'geojson';
+
+export type MapDrawMode = 'view' | 'draw_boundary' | 'draw_block' | 'draw_pipeline' | 'place_asset';
 
 export interface BaseRecord {
   id: string;
@@ -42,14 +50,27 @@ export interface FarmRecord extends BaseRecord {
   name: string;
   notes: string;
   crs: string;
-  /** Ordered polygon ring vertices in [lng, lat] WGS84 */
+  /** Ordered outer estate polygon ring vertices in [lng, lat] WGS84 */
   boundary: LngLat[];
   areaAcres: number;
   areaSqMeters: number;
 }
 
+export interface FarmBlockRecord extends BaseRecord {
+  farmId: string;
+  name: string;
+  color: string;
+  /** Ordered block polygon vertices in [lng, lat] WGS84 */
+  coordinates: LngLat[];
+  areaSqMeters: number;
+  areaAcres: number;
+  source: GeometrySource;
+  notes: string;
+}
+
 export interface AssetRecord extends BaseRecord {
   farmId: string;
+  blockId?: string;
   name: string;
   assetType: AssetType;
   latitude: number;
@@ -68,6 +89,7 @@ export interface PipelineRecord extends BaseRecord {
   /** Ordered line vertices in [lng, lat] WGS84 */
   coordinates: LngLat[];
   lengthMeters: number;
+  source?: GeometrySource;
   notes: string;
 }
 
@@ -105,11 +127,12 @@ export interface GpsFix {
 
 export interface BackupPayloadV1 {
   app: 'nsn-farm-mapper';
-  schemaVersion: '1.0';
+  schemaVersion: '1.0' | '1.1';
   exportedAt: string;
   crs: 'EPSG:4326';
   data: {
     farms: FarmRecord[];
+    blocks?: FarmBlockRecord[];
     assets: AssetRecord[];
     pipelines: PipelineRecord[];
     photos: DronePhotoRecord[];
@@ -149,3 +172,29 @@ export const ASSET_COLORS: Record<AssetType, string> = {
   filter: '#7C3AED',
   other: '#334155',
 };
+
+export const BLOCK_COLORS: string[] = [
+  '#10B981',
+  '#F59E0B',
+  '#38BDF8',
+  '#EC4899',
+  '#A855F7',
+  '#EF4444',
+  '#14B8A6',
+  '#F97316',
+];
+
+export function normalizeBasemap(raw: string | undefined): BasemapType {
+  if (raw === 'satellite') return 'esri_satellite';
+  if (raw === 'street') return 'osm_street';
+  if (
+    raw === 'esri_satellite' ||
+    raw === 'esri_hybrid' ||
+    raw === 'sentinel2' ||
+    raw === 'opentopo' ||
+    raw === 'osm_street'
+  ) {
+    return raw;
+  }
+  return 'esri_satellite';
+}

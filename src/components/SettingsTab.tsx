@@ -4,6 +4,7 @@ import { AppSettings, BasemapType, Language } from '../types/models';
 import { Translations } from '../i18n/translations';
 import { clearAllData, db, restoreFromBackup } from '../db/database';
 import { createBackupPayload, triggerFileDownload, validateBackupJson } from '../utils/backup';
+import { BASEMAP_CONFIGS, BASEMAP_ORDER } from '../utils/satelliteLinks';
 
 interface SettingsTabProps {
   t: Translations;
@@ -40,8 +41,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   }, []);
 
   const handleDownloadBackup = async () => {
-    const [farms, assets, pipelines, photos, currentSettings] = await Promise.all([
+    const [farms, blocks, assets, pipelines, photos, currentSettings] = await Promise.all([
       db.farms.toArray(),
+      db.blocks.toArray(),
       db.assets.toArray(),
       db.pipelines.toArray(),
       db.photos.toArray(),
@@ -49,6 +51,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     ]);
     const payload = createBackupPayload(
       farms,
+      blocks,
       assets,
       pipelines,
       photos,
@@ -62,7 +65,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     );
     setFeedback({
       ok: true,
-      text: `Backup downloaded (${farms.length} farms, ${assets.length} assets, ${pipelines.length} pipelines, ${photos.length} photos).`,
+      text: `Backup downloaded (${farms.length} farms, ${blocks.length} blocks, ${assets.length} assets, ${pipelines.length} pipelines, ${photos.length} photos).`,
     });
   };
 
@@ -82,7 +85,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       await restoreFromBackup(validation.payload);
       setFeedback({
         ok: true,
-        text: `Restored ${validation.payload.data.farms.length} farm(s) and all linked records successfully.`,
+        text: `Restored ${validation.payload.data.farms.length} farm(s), ${
+          validation.payload.data.blocks?.length ?? 0
+        } block(s), and all linked records successfully.`,
       });
     } catch {
       setFeedback({ ok: false, text: 'Unable to read backup file.' });
@@ -137,31 +142,45 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
-          <span className="text-sm font-bold text-nsn-navy">{t.settings.basemap}</span>
-          <div className="inline-flex rounded-xl overflow-hidden border border-slate-300">
-            <button
-              type="button"
-              onClick={() => onChangeBasemap('satellite')}
-              className={`px-3.5 py-2 text-xs font-bold ${
-                settings.basemap === 'satellite'
-                  ? 'bg-nsn-navy text-nsn-goldSoft'
-                  : 'bg-white text-slate-700'
-              }`}
-            >
-              {t.map.satellite}
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeBasemap('street')}
-              className={`px-3.5 py-2 text-xs font-bold ${
-                settings.basemap === 'street'
-                  ? 'bg-nsn-navy text-nsn-goldSoft'
-                  : 'bg-white text-slate-700'
-              }`}
-            >
-              {t.map.street}
-            </button>
+        <div className="space-y-2 pt-3 border-t border-slate-100">
+          <div className="text-sm font-bold text-nsn-navy">{t.settings.basemap}</div>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {BASEMAP_ORDER.map((key) => {
+              const cfg = BASEMAP_CONFIGS[key];
+              const active = settings.basemap === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onChangeBasemap(key)}
+                  className={`text-left p-2.5 rounded-xl border transition ${
+                    active
+                      ? 'bg-nsn-navy text-white border-nsn-navy'
+                      : 'bg-slate-50 text-slate-800 border-slate-200'
+                  }`}
+                >
+                  <div className="text-xs font-bold flex items-center justify-between gap-1">
+                    <span>{cfg.label}</span>
+                    {cfg.isOpenSource && (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                          active
+                            ? 'bg-emerald-500/30 text-emerald-200'
+                            : 'bg-emerald-100 text-emerald-900'
+                        }`}
+                      >
+                        OPEN
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`text-[11px] mt-0.5 ${active ? 'text-slate-300' : 'text-slate-500'}`}
+                  >
+                    {cfg.licenseNote}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -240,7 +259,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Clear all local farms, assets, pipelines, and photos?')) {
+              if (window.confirm('Clear all local farms, blocks, assets, pipelines, and photos?')) {
                 void clearAllData();
                 setFeedback({ ok: true, text: 'All local records cleared.' });
               }

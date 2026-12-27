@@ -1,5 +1,5 @@
 import React from 'react';
-import { GitBranch, Map as MapIcon, Trash2 } from 'lucide-react';
+import { GitBranch, Globe2, Map as MapIcon, Trash2 } from 'lucide-react';
 import { PipelineRecord } from '../types/models';
 import { Translations } from '../i18n/translations';
 import { db } from '../db/database';
@@ -9,12 +9,14 @@ interface PipelinesTabProps {
   t: Translations;
   pipelines: PipelineRecord[];
   onDrawPipelineOnMap: () => void;
+  onOpenEarthImport: () => void;
 }
 
 export const PipelinesTab: React.FC<PipelinesTabProps> = ({
   t,
   pipelines,
   onDrawPipelineOnMap,
+  onOpenEarthImport,
 }) => {
   const totalMeters = pipelines.reduce((sum, p) => sum + p.lengthMeters, 0);
 
@@ -28,14 +30,24 @@ export const PipelinesTab: React.FC<PipelinesTabProps> = ({
             {Math.round(totalMeters * 3.28084)} ft)
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onDrawPipelineOnMap}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-nsn-navy text-nsn-goldSoft text-xs font-bold shadow"
-        >
-          <MapIcon className="w-4 h-4 text-nsn-gold" />
-          <span>{t.pipelines.drawOnMap}</span>
-        </button>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenEarthImport}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold shadow"
+          >
+            <Globe2 className="w-4 h-4" />
+            <span>{t.pipelines.importFromEarth}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onDrawPipelineOnMap}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-nsn-navy text-nsn-goldSoft text-xs font-bold shadow"
+          >
+            <MapIcon className="w-4 h-4 text-nsn-gold" />
+            <span>{t.pipelines.drawOnMap}</span>
+          </button>
+        </div>
       </div>
 
       {pipelines.length === 0 ? (
@@ -59,11 +71,16 @@ export const PipelinesTab: React.FC<PipelinesTabProps> = ({
                     {pipe.material} • {pipe.diameterMm} mm
                   </span>
                   <span className="px-2 py-0.5 rounded bg-nsn-ivory border border-nsn-gold/30 font-semibold">
-                    {formatLength(pipe.lengthMeters)}
+                    {formatLength(pipe.lengthMeters)} ({Math.round(pipe.lengthMeters * 3.28084)} ft)
                   </span>
                   <span className="px-2 py-0.5 rounded bg-slate-100">
                     {pipe.coordinates.length} {t.pipelines.vertices}
                   </span>
+                  {pipe.source === 'google_earth_kml' && (
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-900 font-semibold">
+                      Google Earth
+                    </span>
+                  )}
                 </div>
                 {pipe.notes && <p className="text-xs text-slate-500">{pipe.notes}</p>}
               </div>

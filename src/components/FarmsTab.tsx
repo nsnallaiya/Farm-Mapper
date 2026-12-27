@@ -3,15 +3,17 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Compass,
+  Globe2,
   MapPin,
   Pause,
+  Pentagon,
   Play,
   Plus,
   Save,
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { FarmRecord, GpsFix, LngLat } from '../types/models';
+import { FarmBlockRecord, FarmRecord, GpsFix, LngLat } from '../types/models';
 import { Translations } from '../i18n/translations';
 import { db, deleteFarmCascade, updateSettings } from '../db/database';
 import {
@@ -31,18 +33,22 @@ interface FarmsTabProps {
   t: Translations;
   farms: FarmRecord[];
   activeFarm: FarmRecord | null;
+  blocks: FarmBlockRecord[];
   gpsFix: GpsFix | null;
   onSelectFarm: (farmId: string) => void;
   onStartLiveGps: () => void;
+  onOpenEarthImport: () => void;
 }
 
 export const FarmsTab: React.FC<FarmsTabProps> = ({
   t,
   farms,
   activeFarm,
+  blocks,
   gpsFix,
   onSelectFarm,
   onStartLiveGps,
+  onOpenEarthImport,
 }) => {
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
@@ -100,7 +106,7 @@ export const FarmsTab: React.FC<FarmsTabProps> = ({
     onSelectFarm(farm.id);
     setName('');
     setNotes('');
-    setStatusMsg(`Created farm "${farm.name}".`);
+    setStatusMsg(`Created farm "${farm.name}". You can now upload a Google Earth KML/KMZ or start a GPS walk.`);
   };
 
   const handleStartWalk = async () => {
@@ -125,7 +131,10 @@ export const FarmsTab: React.FC<FarmsTabProps> = ({
     setSimulating(true);
     setWalkState('recording');
     const center = activeFarm.boundary.length > 0 ? computeCentroid(activeFarm.boundary) : null;
-    const adapter = new SimulatedWalkAdapter(center ? center[1] : 11.2788, center ? center[0] : 77.7979);
+    const adapter = new SimulatedWalkAdapter(
+      center ? center[1] : 11.2788,
+      center ? center[0] : 77.7979
+    );
     simAdapterRef.current = adapter;
     adapter.start({
       onFix: (fix) => {
@@ -172,7 +181,9 @@ export const FarmsTab: React.FC<FarmsTabProps> = ({
     });
     setWalkState('idle');
     setDraftPoints([]);
-    setStatusMsg(`Saved boundary (${areaAcres.toFixed(2)} acres / ${sqMetersToCents(areaSqMeters).toFixed(0)} cents).`);
+    setStatusMsg(
+      `Saved boundary (${areaAcres.toFixed(2)} acres / ${sqMetersToCents(areaSqMeters).toFixed(0)} cents).`
+    );
   };
 
   const handleDeleteVertexFromSaved = async (idx: number) => {
@@ -190,19 +201,31 @@ export const FarmsTab: React.FC<FarmsTabProps> = ({
 
   const draftSqM = polygonAreaSqMeters(draftPoints);
   const activeCentroid = activeFarm ? computeCentroid(activeFarm.boundary) : null;
+  const totalBlockAcres = blocks.reduce((sum, b) => sum + b.areaAcres, 0);
+  const totalBlockSqM = blocks.reduce((sum, b) => sum + b.areaSqMeters, 0);
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-serif text-lg font-bold text-nsn-navy">{t.farms.title}</h2>
-        <button
-          type="button"
-          onClick={() => setShowChecklist((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-nsn-gold/60 bg-amber-50 text-xs font-semibold text-nsn-navy"
-        >
-          <ClipboardCheck className="w-4 h-4 text-amber-700" />
-          <span>{t.farms.fieldChecklist}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenEarthImport}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold shadow"
+          >
+            <Globe2 className="w-4 h-4" />
+            <span>{t.farms.importEarthBtn}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowChecklist((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-nsn-gold/60 bg-amber-50 text-xs font-semibold text-nsn-navy"
+          >
+            <ClipboardCheck className="w-4 h-4 text-amber-700" />
+            <span className="hidden sm:inline">{t.farms.fieldChecklist}</span>
+          </button>
+        </div>
       </div>
 
       {statusMsg && (
@@ -217,14 +240,83 @@ export const FarmsTab: React.FC<FarmsTabProps> = ({
             {t.farms.fieldChecklist}
           </div>
           <ol className="list-decimal pl-4 space-y-1">
-            <li>Enable iPhone Location Services and allow Safari access on HTTPS.</li>
-            <li>Select the target farm and confirm GPS accuracy is ideally below ±10 m.</li>
+            <li>For large blocks &amp; clear bunds, trace polygons &amp; pipelines in Google Earth and import the .kml/.kmz file here.</li>
+            <li>For live GPS walks, enable iPhone Location Services and allow Safari access on HTTPS.</li>
             <li>Keep screen awake while walking steadily around the perimeter with clear sky view.</li>
-            <li>Review polygon shape and acreage, then export a JSON backup after finishing.</li>
+            <li>Review polygon shape and acreage (Acres &amp; Cents), then save a JSON backup.</li>
             <li>For legal boundary demarcation, engage a licensed surveyor with survey-grade RTK.</li>
           </ol>
         </div>
       )}
+
+      {/* Mapped Farm Blocks (Google Earth / Drawn) */}
+      <section className="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-nsn-navy flex items-center gap-1.5">
+              <Pentagon className="w-4 h-4 text-emerald-700" />
+              <span>{t.farms.farmBlocksTitle}</span>
+            </h3>
+            {blocks.length > 0 && (
+              <p className="text-xs text-slate-600 mt-0.5">
+                {blocks.length} block(s) • Total:{' '}
+                <strong className="text-emerald-900">{totalBlockAcres.toFixed(2)} acres</strong> (
+                {sqMetersToCents(totalBlockSqM).toFixed(0)} cents /{' '}
+                {sqMetersToHectares(totalBlockSqM).toFixed(2)} ha)
+              </p>
+            )}
+          </div>
+        </div>
+
+        {blocks.length === 0 ? (
+          <p className="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 border border-slate-200">
+            {t.farms.noBlocksYet}
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {blocks.map((blk) => (
+              <div
+                key={blk.id}
+                className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 p-3 bg-nsn-ivory/60"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span
+                    className="w-3.5 h-3.5 rounded-full mt-1 shrink-0 border border-white shadow-sm"
+                    style={{ backgroundColor: blk.color }}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-nsn-navy truncate">{blk.name}</div>
+                    <div className="flex flex-wrap gap-1.5 mt-1 text-[11px] font-medium">
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
+                        {blk.areaAcres.toFixed(2)} {t.farms.areaAcres}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                        {sqMetersToCents(blk.areaSqMeters).toFixed(0)} {t.farms.areaCents}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                        {sqMetersToHectares(blk.areaSqMeters).toFixed(2)} ha
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-900">
+                        {blk.source === 'google_earth_kml' ? 'Google Earth' : blk.source}
+                      </span>
+                    </div>
+                    {blk.notes && <p className="text-xs text-slate-500 mt-1">{blk.notes}</p>}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void db.blocks.delete(blk.id)}
+                  className="p-2 rounded-lg text-red-600 hover:bg-red-50 shrink-0"
+                  aria-label="Delete block"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Create Farm Form */}
       <form
